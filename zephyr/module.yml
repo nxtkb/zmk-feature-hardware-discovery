@@ -1,0 +1,6 @@
+name: zmk-feature-hardware-discovery
+build:
+  cmake: .
+  kconfig: Kconfig
+  settings:
+    dts_root: .

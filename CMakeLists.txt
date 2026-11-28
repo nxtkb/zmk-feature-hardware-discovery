@@ -1,0 +1,1 @@
+target_sources_ifdef(CONFIG_NXTKB_HARDWARE_DISCOVERY app PRIVATE src/discovery.c)

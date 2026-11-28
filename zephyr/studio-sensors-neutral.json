@@ -1,0 +1,6 @@
+{
+  "sources": ["src/discovery.c", "include/dt-bindings/nxtkb/hardware-discovery.h"],
+  "symbols": ["CONFIG_NXTKB_HARDWARE_DISCOVERY", "CONFIG_ZEPHYR_ZMK_FEATURE_HARDWARE_DISCOVERY_MODULE",
+              "CONFIG_DT_HAS_NXTKB_HARDWARE_COMPONENT_ENABLED"],
+  "metadata": ["nxtkb,hardware-component"]
+}

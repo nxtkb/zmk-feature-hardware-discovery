@@ -1,0 +1,28 @@
+description: Hardware component exposed by the read-only discovery service
+compatible: "nxtkb,hardware-component"
+include: base.yaml
+
+properties:
+  component-id:
+    type: int
+    required: true
+    description: Nonzero ID unique within the keyboard and stable across compatible firmware
+  component-kind:
+    type: int
+    required: true
+    description: Component type from dt-bindings/nxtkb/hardware-discovery.h
+  side:
+    type: int
+    default: 0
+    description: Physical side, independent of the split transport role
+  remote:
+    type: boolean
+    description: Declared on another controller
+  split-source:
+    type: int
+    default: 255
+    description: ZMK split source assigned to the remote controller (0–15, or 255 if unspecified)
+  capabilities:
+    type: int
+    default: 0
+    description: Supported operations provided by existing component services
