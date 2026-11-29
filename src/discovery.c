@@ -2,12 +2,15 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include <string.h>
 #include <zephyr/bluetooth/gatt.h>
-#include <zephyr/bluetooth/uuid.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/sys/util.h>
 
-#if defined(CONFIG_ZMK_SPLIT_BLE) && !defined(CONFIG_ZMK_SPLIT_WIRED)
+#include "directory.h"
+
+#if defined(CONFIG_ZMK_SPLIT_ROLE_CENTRAL) && defined(CONFIG_ZMK_SPLIT_BLE) &&                     \
+    !defined(CONFIG_ZMK_SPLIT_WIRED)
 #define SPLIT_STATUS_SUPPORTED 1
 #include <errno.h>
 #include <zephyr/bluetooth/conn.h>
@@ -18,12 +21,7 @@
 #include <zmk/split/transport/central.h>
 #endif
 
-#define DIRECTORY_UUID(id) BT_UUID_128_ENCODE(id, 0xd38c, 0x4eb0, 0x9ca1, 0xcfdbc0b33151)
 #define COMPONENT_KIND nxtkb_hardware_component
-#define DIRECTORY_VERSION 1
-#define HEADER_SIZE 3
-#define RECORD_SIZE 7
-#define MAX_COMPONENTS 24
 #define COMPONENT_COUNT DT_NUM_INST_STATUS_OKAY(COMPONENT_KIND)
 #define MAX_SPLIT_SOURCES 16
 #define UNSPECIFIED_SOURCE 255
@@ -69,6 +67,31 @@ BUILD_ASSERT(sizeof(hardware_directory) == HEADER_SIZE + RECORD_SIZE * COMPONENT
 
 static ssize_t read_directory(struct bt_conn *conn, const struct bt_gatt_attr *attr, void *buf,
                               uint16_t len, uint16_t offset) {
+#ifdef CONFIG_NXTKB_HARDWARE_DISCOVERY_REMOTE
+    struct remote_directory remote;
+    copy_remote_directory(&remote);
+    if (remote.known) {
+        uint8_t value[DIRECTORY_SIZE] = {DIRECTORY_VERSION, RECORD_SIZE, 0};
+        for (size_t i = HEADER_SIZE; i < sizeof(hardware_directory); i += RECORD_SIZE) {
+            const uint8_t *record = hardware_directory + i;
+            if (!record[4] || record[6] != REMOTE_SOURCE) {
+                memcpy(value + HEADER_SIZE + value[2]++ * RECORD_SIZE, record, RECORD_SIZE);
+            }
+        }
+        for (uint8_t i = 0; i < remote.count && value[2] < MAX_COMPONENTS; i++) {
+            const uint8_t *record = remote.records[i];
+            bool duplicate = false;
+            for (uint8_t j = 0; j < value[2]; j++) {
+                duplicate |= memcmp(value + HEADER_SIZE + j * RECORD_SIZE, record, 2) == 0;
+            }
+            if (!duplicate) {
+                memcpy(value + HEADER_SIZE + value[2]++ * RECORD_SIZE, record, RECORD_SIZE);
+            }
+        }
+        return bt_gatt_attr_read(conn, attr, buf, len, offset, value,
+                                 HEADER_SIZE + value[2] * RECORD_SIZE);
+    }
+#endif
     return bt_gatt_attr_read(conn, attr, buf, len, offset, hardware_directory,
                              sizeof(hardware_directory));
 }
@@ -120,14 +143,39 @@ static ssize_t read_split_status(struct bt_conn *conn, const struct bt_gatt_attr
 BT_GATT_SERVICE_DEFINE(
     hardware_discovery_service,
     BT_GATT_PRIMARY_SERVICE(BT_UUID_DECLARE_128(DIRECTORY_UUID(0x05227c81))),
-    BT_GATT_CHARACTERISTIC(BT_UUID_DECLARE_128(DIRECTORY_UUID(0x05227c82)), BT_GATT_CHRC_READ,
+    BT_GATT_CHARACTERISTIC(COMPONENTS_UUID,
+                           BT_GATT_CHRC_READ | (IS_ENABLED(CONFIG_NXTKB_HARDWARE_DISCOVERY_REMOTE)
+                                                    ? BT_GATT_CHRC_NOTIFY : 0),
                            BT_GATT_PERM_READ_ENCRYPT, read_directory, NULL, NULL)
+#ifdef CONFIG_NXTKB_HARDWARE_DISCOVERY_REMOTE
+    , BT_GATT_CCC(NULL, BT_GATT_PERM_READ_ENCRYPT | BT_GATT_PERM_WRITE_ENCRYPT)
+#endif
 #ifdef SPLIT_STATUS_SUPPORTED
     , BT_GATT_CHARACTERISTIC(STATUS_UUID, BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
                              BT_GATT_PERM_READ_ENCRYPT, read_split_status, NULL, NULL)
     , BT_GATT_CCC(NULL, BT_GATT_PERM_READ_ENCRYPT | BT_GATT_PERM_WRITE_ENCRYPT)
 #endif
     );
+
+#ifdef CONFIG_NXTKB_HARDWARE_DISCOVERY_REMOTE
+static atomic_t directory_retries;
+
+static void publish_directory_change(struct k_work *work) {
+    const uint8_t changed = 1;
+    int err = bt_gatt_notify_uuid(NULL, COMPONENTS_UUID, hardware_discovery_service.attrs, &changed,
+                                  sizeof(changed));
+    if ((err == -ENOMEM || err == -EAGAIN) && atomic_dec(&directory_retries) > 0) {
+        k_work_schedule(k_work_delayable_from_work(work), K_MSEC(100));
+    }
+}
+
+K_WORK_DELAYABLE_DEFINE(directory_work, publish_directory_change);
+
+void hardware_directory_changed(void) {
+    atomic_set(&directory_retries, STATUS_TX_RETRIES);
+    k_work_reschedule(&directory_work, K_NO_WAIT);
+}
+#endif
 
 #ifdef SPLIT_STATUS_SUPPORTED
 static atomic_t status_retries;

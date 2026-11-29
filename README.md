@@ -47,3 +47,11 @@ On a BLE-only split central, the module adds encrypted read and notifications to
 Split status uses the ZMK central transport API and Zephyr connection callbacks. It was verified against official ZMK `4de313367288aad5aeaa1243890e40dc813f7008` without patches. Wired and mixed split builds expose the directory.
 
 The value is five bytes. Byte 0 is status version 1. Bytes 1–2 are a little-endian bitmask of sources with known state, and bytes 3–4 are a little-endian bitmask of connected sources. Bit numbers match `split-source`. A known source with its connected bit clear is offline. A missing source, an unknown state, or an absent characteristic leaves the component as firmware declared. Link state describes the remote controller. Hardware presence and individual component health require separate checks.
+
+## Remote inventory for a single BLE peripheral
+
+Enable `CONFIG_NXTKB_HARDWARE_DISCOVERY` on both controllers and enable `CONFIG_NXTKB_HARDWARE_DISCOVERY_REMOTE` on the BLE central. Define local components on the controller where they are installed. Keep component IDs unique across both controllers.
+
+After the split link is encrypted, the central reads the peripheral directory and assigns its local records to split source 0. A valid directory replaces any compile-time declarations for source 0. Those declarations serve as a fallback with older peripheral firmware. The central retains the last verified records in RAM while the peripheral is disconnected, so clients can display them as offline.
+
+With remote inventory enabled, the directory characteristic also supports notifications. A notification carries one byte (`1`) and tells subscribed clients to read the directory again. The directory read format remains v1. Subscribe before the first read to receive late discovery or inventory changes without reconnecting.

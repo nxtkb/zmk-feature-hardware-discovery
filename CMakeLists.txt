@@ -1,1 +1,2 @@
 target_sources_ifdef(CONFIG_NXTKB_HARDWARE_DISCOVERY app PRIVATE src/discovery.c)
+target_sources_ifdef(CONFIG_NXTKB_HARDWARE_DISCOVERY_REMOTE app PRIVATE src/remote.c)

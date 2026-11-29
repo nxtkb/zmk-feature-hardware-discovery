@@ -1,3 +1,11 @@
 config NXTKB_HARDWARE_DISCOVERY
     bool "Read-only hardware discovery over Bluetooth"
-    depends on BT && (!ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL)
+    depends on BT && BT_SMP
+
+config NXTKB_HARDWARE_DISCOVERY_REMOTE
+    bool "Read hardware inventory from the BLE split peripheral"
+    depends on NXTKB_HARDWARE_DISCOVERY && ZMK_SPLIT_BLE && !ZMK_SPLIT_WIRED
+    depends on ZMK_SPLIT_ROLE_CENTRAL && ZMK_SPLIT_BLE_CENTRAL_PERIPHERALS = 1
+    help
+      Merge the paired peripheral's hardware directory into the central's directory.
+      The single peripheral is ZMK split source 0.
