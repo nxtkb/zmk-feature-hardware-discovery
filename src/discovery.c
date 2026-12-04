@@ -9,6 +9,13 @@
 
 #include "directory.h"
 
+#if defined(CONFIG_ZMK_BLE) && (!defined(CONFIG_ZMK_SPLIT) || defined(CONFIG_ZMK_SPLIT_ROLE_CENTRAL))
+#define OUTPUT_STATUS_SUPPORTED 1
+#include <zephyr/bluetooth/conn.h>
+#include <zmk/ble.h>
+#include <zmk/endpoints.h>
+#endif
+
 #if defined(CONFIG_ZMK_SPLIT_ROLE_CENTRAL) && defined(CONFIG_ZMK_SPLIT_BLE) &&                     \
     !defined(CONFIG_ZMK_SPLIT_WIRED)
 #define SPLIT_STATUS_SUPPORTED 1
@@ -140,6 +147,32 @@ static ssize_t read_split_status(struct bt_conn *conn, const struct bt_gatt_attr
 }
 #endif
 
+#ifdef OUTPUT_STATUS_SUPPORTED
+#define OUTPUT_STATUS_UUID BT_UUID_DECLARE_128(DIRECTORY_UUID(0x05227c84))
+#define NO_PROFILE UINT8_MAX
+
+BUILD_ASSERT(ZMK_BLE_PROFILE_COUNT <= NO_PROFILE);
+
+static uint8_t encode_profile(int index) {
+    return index >= 0 && index < ZMK_BLE_PROFILE_COUNT ? index : NO_PROFILE;
+}
+
+static ssize_t read_output_status(struct bt_conn *conn, const struct bt_gatt_attr *attr, void *buf,
+                                  uint16_t len, uint16_t offset) {
+    struct zmk_endpoint_instance output = zmk_endpoint_get_selected();
+    int selected = zmk_ble_active_profile_index();
+    int peer = zmk_ble_profile_index(bt_conn_get_dst(conn));
+    uint8_t status[] = {
+        1, output.transport,
+        output.transport == ZMK_TRANSPORT_BLE ? encode_profile(output.ble.profile_index) : NO_PROFILE,
+        encode_profile(selected),
+        encode_profile(peer),
+        ZMK_BLE_PROFILE_COUNT,
+    };
+    return bt_gatt_attr_read(conn, attr, buf, len, offset, status, sizeof(status));
+}
+#endif
+
 BT_GATT_SERVICE_DEFINE(
     hardware_discovery_service,
     BT_GATT_PRIMARY_SERVICE(BT_UUID_DECLARE_128(DIRECTORY_UUID(0x05227c81))),
@@ -154,6 +187,10 @@ BT_GATT_SERVICE_DEFINE(
     , BT_GATT_CHARACTERISTIC(STATUS_UUID, BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
                              BT_GATT_PERM_READ_ENCRYPT, read_split_status, NULL, NULL)
     , BT_GATT_CCC(NULL, BT_GATT_PERM_READ_ENCRYPT | BT_GATT_PERM_WRITE_ENCRYPT)
+#endif
+#ifdef OUTPUT_STATUS_SUPPORTED
+    , BT_GATT_CHARACTERISTIC(OUTPUT_STATUS_UUID, BT_GATT_CHRC_READ, BT_GATT_PERM_READ_ENCRYPT,
+                             read_output_status, NULL, NULL)
 #endif
     );
 

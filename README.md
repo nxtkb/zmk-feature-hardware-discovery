@@ -55,3 +55,22 @@ Enable `CONFIG_NXTKB_HARDWARE_DISCOVERY` on both controllers and enable `CONFIG_
 After the split link is encrypted, the central reads the peripheral directory and assigns its local records to split source 0. A valid directory replaces any compile-time declarations for source 0. Those declarations serve as a fallback with older peripheral firmware. The central retains the last verified records in RAM while the peripheral is disconnected, so clients can display them as offline.
 
 With remote inventory enabled, the directory characteristic also supports notifications. A notification carries one byte (`1`) and tells subscribed clients to read the directory again. The directory read format remains v1. Subscribe before the first read to receive late discovery or inventory changes without reconnecting.
+
+## Keyboard output status
+
+On a standalone keyboard or split central with ZMK Bluetooth enabled, characteristic
+`05227c84-d38c-4eb0-9ca1-cfdbc0b33151` provides an encrypted, read-only snapshot.
+It is available when the hardware directory has no components.
+
+| Byte | Field |
+| --- | --- |
+| 0 | Protocol version (1) |
+| 1 | Active HID output (0 none, 1 USB, 2 Bluetooth) |
+| 2 | Active HID Bluetooth profile |
+| 3 | Selected Bluetooth profile, also available during USB output |
+| 4 | Bluetooth profile bound to the management client making this read |
+| 5 | Number of supported Bluetooth profiles |
+
+Profile indices are zero-based. `255` indicates an unavailable profile. The
+response contains profile indices only. Clients can keep display names locally
+per keyboard and profile. Read the status again to check for changes.
